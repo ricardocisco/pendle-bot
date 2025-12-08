@@ -1,10 +1,11 @@
 // src/index.ts
 import { Client, GatewayIntentBits, Events, Message } from "discord.js";
-import { createAlert } from "./alertsDb";
-import { startPriceCheckerJob } from "./priceChecker";
+import { startPriceCheckerJob, type Alert } from "./priceChecker";
 import { env } from "process";
+import axios from "axios";
 
 const DISCORD_BOT_TOKEN = env.DISCORD_BOT_TOKEN;
+const BACKEND_API = process.env.BACKEND_API_URL || "http://localhost:3001/api";
 
 const client = new Client({
   intents: [
@@ -78,16 +79,33 @@ client.on(Events.MessageCreate, async (message: Message) => {
 
   // Cria e Salva o Alerta
   try {
-    const newAlert = createAlert({
-      userId: message.author.id,
-      channelId: channelId,
-      tokenAddress: tokenAddress || "",
-      targetPrice: targetPrice,
-      alertType: alertType as "COMPRA" | "VENDA",
-      isActive: true
-    });
+    const response = await axios.post<Alert>(
+      `${BACKEND_API}/alerts`,
+      {
+        userId: message.author.id,
+        channelId: channelId,
+        tokenAddress: tokenAddress || "",
+        targetPrice: targetPrice,
+        alertType: alertType as "COMPRA" | "VENDA",
+        isActive: true
+      },
+      {
+        headers: {
+          "Content-Type": "application/json"
+        }
+      }
+    );
+    // const newAlert = createAlert({
+    //   userId: message.author.id,
+    //   channelId: channelId,
+    //   tokenAddress: tokenAddress || "",
+    //   targetPrice: targetPrice,
+    //   alertType: alertType as "COMPRA" | "VENDA",
+    //   isActive: true
+    // });
 
-    console.log(`Alerta criado com ID: ${newAlert.id}`);
+    const newAlert = response.data;
+    console.log(`[CreateAlert] ✅ Alerta criado com ID: ${newAlert.id}`);
 
     // Emoji baseado no tipo
     const emoji = alertType === "COMPRA" ? "📉" : "📈";
