@@ -13,7 +13,11 @@ const notifications = new Elysia({ prefix: "/api/notifications" })
         ...(userId && { alert: { userId } })
       },
       include: {
-        alert: true
+        alert: {
+          include: {
+            market: true
+          }
+        }
       },
       orderBy: { sentAt: "desc" },
       take: 100
@@ -27,7 +31,7 @@ const notifications = new Elysia({ prefix: "/api/notifications" })
       const notification = await prisma.notification.create({
         data: {
           alertId: body.alertId,
-          triggeredPrice: Number(body.triggeredPrice)
+          triggeredApy: Number(body.triggeredApy)
         }
       });
 
@@ -37,7 +41,7 @@ const notifications = new Elysia({ prefix: "/api/notifications" })
     {
       body: t.Object({
         alertId: t.String(),
-        triggeredPrice: t.Number()
+        triggeredApy: t.Number()
       })
     }
   );

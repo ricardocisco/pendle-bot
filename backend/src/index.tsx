@@ -4,12 +4,14 @@ import cors from "@elysiajs/cors";
 import notifications from "./routes/notifications";
 import alerts from "./routes/alerts";
 import priceChecker from "./routes/priceChecker";
+import markets from "./routes/markets";
 
 const app = new Elysia({ adapter: node() })
   .use(cors())
   .use(notifications)
   .use(alerts)
   .use(priceChecker)
+  .use(markets)
   .get("/health", () => ({
     status: "ok",
     timestamp: new Date().toISOString()

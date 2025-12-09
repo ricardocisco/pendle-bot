@@ -5,32 +5,54 @@ generator client {
 
 datasource db {
   provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// Mercados Pendle monitorados (YT/PT markets)
+model Market {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  address       String   @unique // Endereço do mercado
+  name          String?  // Nome do mercado (ex: "stETH")
+  chainId       Int      @default(1)
+  expiry        DateTime? // Data de expiração do mercado
+  ptAddress     String?  // Endereço do PT
+  ytAddress     String?  // Endereço do YT
+  syAddress     String?  // Endereço do SY
+  lastImpliedApy Float?  // Último Implied APY registrado
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
+
+  alerts Alert[]
+
+  @@index([chainId])
 }
 
 model Alert {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId       String
-  channelId    String
-  tokenAddress String
-  tokenSymbol  String?
-  targetPrice  Float
-  alertType    String
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String
+  channelId   String
+  guildId     String?  // ID do servidor Discord (null para DMs)
+  marketId    String   @db.ObjectId
+  targetApy   Float    // APY alvo em decimal (ex: 0.15 = 15%)
+  alertType   String   // "ACIMA" | "ABAIXO"
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
+  market        Market         @relation(fields: [marketId], references: [id])
   notifications Notification[]
 
   @@index([userId])
+  @@index([guildId])
   @@index([isActive])
-  @@index([tokenAddress])
+  @@index([marketId])
 }
 
 model Notification {
-  id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  alertId        String   @db.ObjectId
-  triggeredPrice Float
-  sentAt         DateTime @default(now())
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  alertId      String   @db.ObjectId
+  triggeredApy Float    // APY que disparou o alerta
+  sentAt       DateTime @default(now())
 
   alert Alert @relation(fields: [alertId], references: [id])
 

@@ -1,0 +1,94 @@
+name: APY Checker
+
+on:
+  # Executa a cada 1 minuto (cron mais frequente permitido pelo GitHub)
+  schedule:
+    - cron: '*/1 * * * *'
+  
+  # Permite execução manual
+  workflow_dispatch:
+
+env:
+  BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+  PRICE_CHECKER_API_KEY: ${{ secrets.PRICE_CHECKER_API_KEY }}
+  BOT_WEBHOOK_URL: ${{ secrets.BOT_WEBHOOK_URL }}
+  BOT_WEBHOOK_API_KEY: ${{ secrets.BOT_WEBHOOK_API_KEY }}
+
+jobs:
+  check-apy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 🔍 Check Market APYs
+        id: check
+        run: |
+          echo "📊 Verificando APYs dos mercados Pendle..."
+          
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            "${{ env.BACKEND_API_URL }}/api/price-checker/check" \
+            -H "Content-Type: application/json" \
+            -H "x-api-key: ${{ env.PRICE_CHECKER_API_KEY }}" \
+            -d "{}")
+          
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response: $BODY"
+          
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "❌ Erro na verificação de APYs"
+            exit 1
+          fi
+          
+          # Extrai dados do response
+          CHECKED=$(echo "$BODY" | jq -r '.checked // 0')
+          TRIGGERED_COUNT=$(echo "$BODY" | jq -r '.triggered | length // 0')
+          
+          echo "✅ $CHECKED mercados verificados"
+          echo "🔔 $TRIGGERED_COUNT alertas disparados"
+          
+          # Salva para próximo step
+          echo "triggered_count=$TRIGGERED_COUNT" >> $GITHUB_OUTPUT
+          echo "checked=$CHECKED" >> $GITHUB_OUTPUT
+          
+          # Salva o body em um arquivo para evitar problemas com caracteres especiais
+          echo "$BODY" > /tmp/response.json
+
+      - name: 📣 Send to Bot Webhook
+        if: steps.check.outputs.triggered_count != '0'
+        run: |
+          echo "📤 Enviando alertas para o bot..."
+          
+          # Lê o response do arquivo
+          RESPONSE=$(cat /tmp/response.json)
+          
+          # Extrai apenas os alertas disparados e envia para o bot
+          PAYLOAD=$(echo "$RESPONSE" | jq '{triggered: .triggered, timestamp: .timestamp}')
+          
+          WEBHOOK_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            "${{ env.BOT_WEBHOOK_URL }}/webhook/alerts" \
+            -H "Content-Type: application/json" \
+            -H "x-api-key: ${{ env.BOT_WEBHOOK_API_KEY }}" \
+            -d "$PAYLOAD")
+          
+          HTTP_CODE=$(echo "$WEBHOOK_RESPONSE" | tail -n1)
+          BODY=$(echo "$WEBHOOK_RESPONSE" | sed '$d')
+          
+          echo "Bot Response: $BODY (HTTP $HTTP_CODE)"
+          
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "⚠️ Erro ao enviar para o bot, mas continuando..."
+          else
+            SENT=$(echo "$BODY" | jq -r '.sent // 0')
+            echo "✅ $SENT notificações enviadas pelo bot"
+          fi
+
+      - name: 📊 Summary
+        run: |
+          echo "## 📊 APY Checker Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Mercados verificados:** ${{ steps.check.outputs.checked || 0 }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Alertas disparados:** ${{ steps.check.outputs.triggered_count || 0 }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Timestamp:** $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_STEP_SUMMARY
